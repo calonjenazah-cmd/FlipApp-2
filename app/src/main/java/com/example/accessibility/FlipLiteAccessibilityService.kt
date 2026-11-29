@@ -6,10 +6,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.PixelFormat
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.Display
 import android.view.Gravity
 import android.view.WindowManager
@@ -61,7 +66,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class FlipLiteAccessibilityService : AccessibilityService() {
+class FlipLiteAccessibilityService : AccessibilityService(), SensorEventListener {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -69,6 +74,8 @@ class FlipLiteAccessibilityService : AccessibilityService() {
     private lateinit var displayManager: DisplayManager
     private lateinit var appsRepo: InstalledAppsRepository
     private lateinit var prefsStore: LauncherPrefsStore
+    private var sensorManager: SensorManager? = null
+    private var hingeSensor: Sensor? = null
 
     private val installedAppsFlow = MutableStateFlow<List<AppEntry>>(emptyList())
     private val isLoadingAppsFlow = MutableStateFlow(true)
@@ -82,17 +89,33 @@ class FlipLiteAccessibilityService : AccessibilityService() {
     private var overlayComposeView: ComposeView? = null
     private var overlayLifecycleOwner: OverlayLifecycleOwner? = null
     private var attachedDisplayId: Int = Display.INVALID_DISPLAY
+    private var attachedWindowType: Int = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
     private var lastDisplayWasOn: Boolean = false
+    private var isHingeClosed: Boolean = false
+
+    private val delayedSyncRunnable = Runnable { syncCoverDisplayOverlay(forceExpandIfWake = true) }
 
     private val displayListener = object : DisplayManager.DisplayListener {
-        override fun onDisplayAdded(displayId: Int) = syncCoverDisplayOverlay()
+        override fun onDisplayAdded(displayId: Int) = scheduleSyncWithRetries()
         override fun onDisplayRemoved(displayId: Int) = syncCoverDisplayOverlay()
         override fun onDisplayChanged(displayId: Int) = syncCoverDisplayOverlay()
     }
 
-    private val packageReceiver = object : BroadcastReceiver() {
+    private val systemEventReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            loadApps()
+            when (intent?.action) {
+                Intent.ACTION_PACKAGE_ADDED,
+                Intent.ACTION_PACKAGE_REMOVED,
+                Intent.ACTION_PACKAGE_REPLACED -> loadApps()
+
+                Intent.ACTION_SCREEN_ON,
+                Intent.ACTION_USER_PRESENT -> scheduleSyncWithRetries()
+
+                Intent.ACTION_SCREEN_OFF -> {
+                    lastDisplayWasOn = false
+                    syncCoverDisplayOverlay()
+                }
+            }
         }
     }
 
@@ -135,6 +158,7 @@ class FlipLiteAccessibilityService : AccessibilityService() {
                 isNotificationServiceConnected = NotificationRepository.isConnected.value,
                 isAccessibilityEnabled = true,
                 isAccessibilityServiceRunning = true,
+                canDrawOverlays = Settings.canDrawOverlays(applicationContext),
                 coverOverlayEnabled = prefs.coverOverlayEnabled,
                 autoExpandOnWake = prefs.autoExpandOnWake,
                 edgeHandleOnRight = prefs.edgeHandleOnRight,
@@ -151,10 +175,10 @@ class FlipLiteAccessibilityService : AccessibilityService() {
 
         CoverServiceState.setRunning(true)
         displayManager.registerDisplayListener(displayListener, mainHandler)
-        registerPackageBroadcasts()
+        registerHingeSensor()
+        registerSystemBroadcasts()
         loadApps()
 
-        // React to preference changes (enable/disable overlay, edge side, etc.)
         serviceScope.launch {
             prefsStore.prefsFlow.collect { prefs ->
                 val sideChanged = latestPrefsFlow.value.edgeHandleOnRight != prefs.edgeHandleOnRight
@@ -166,44 +190,79 @@ class FlipLiteAccessibilityService : AccessibilityService() {
             }
         }
 
-        // React to expand/collapse transitions
         serviceScope.launch {
             isExpandedFlow.collect {
                 updateAttachedWindowLayout()
             }
         }
 
-        syncCoverDisplayOverlay()
+        // Post slightly after onServiceConnected so Android window tokens are settled
+        mainHandler.postDelayed({ syncCoverDisplayOverlay() }, 250L)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Lightweight reaction: if user switched to another app on cover screen while expanded,
-        // keep overlay collapsed so the target app is never obstructed.
+        // Keep event path ultra-lightweight. Re-check display when window changes while folded
+        // (ColorOS may not emit onDisplayChanged on every cover wake).
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            val pkg = event.packageName?.toString() ?: return
-            if (isExpandedFlow.value &&
-                pkg != packageName &&
-                !pkg.startsWith("com.android.systemui") &&
-                !pkg.startsWith("com.oplus.subdisplay") &&
-                !pkg.startsWith("com.android.launcher") &&
-                !pkg.startsWith("com.oppo.launcher")
-            ) {
-                isExpandedFlow.value = false
+            if (isHingeClosed && overlayComposeView == null) {
+                syncCoverDisplayOverlay(forceExpandIfWake = true)
             }
         }
     }
 
     override fun onInterrupt() {
-        // No-op: zero continuous audio/feedback resources held
+        // No-op
+    }
+
+    override fun onSensorChanged(event: SensorEvent?) {
+        val angle = event?.values?.firstOrNull() ?: return
+        CoverServiceState.updateHingeAngle(angle)
+        val nowClosed = angle <= HINGE_CLOSED_DEGREES
+        val nowOpened = angle >= HINGE_OPEN_DEGREES
+
+        if (nowClosed && !isHingeClosed) {
+            isHingeClosed = true
+            scheduleSyncWithRetries()
+        } else if (nowOpened && isHingeClosed) {
+            isHingeClosed = false
+            lastDisplayWasOn = false
+            syncCoverDisplayOverlay()
+        }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+        // No-op
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null)
         CoverServiceState.setRunning(false)
         runCatching { displayManager.unregisterDisplayListener(displayListener) }
-        runCatching { unregisterReceiver(packageReceiver) }
+        runCatching { sensorManager?.unregisterListener(this) }
+        runCatching { unregisterReceiver(systemEventReceiver) }
         detachOverlay()
         serviceScope.cancel()
         super.onDestroy()
+    }
+
+    private fun registerHingeSensor() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val sm = getSystemService(SensorManager::class.java)
+            val sensor = sm?.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE)
+            if (sm != null && sensor != null) {
+                sensorManager = sm
+                hingeSensor = sensor
+                sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+            }
+        }
+    }
+
+    private fun scheduleSyncWithRetries() {
+        syncCoverDisplayOverlay(forceExpandIfWake = true)
+        mainHandler.removeCallbacks(delayedSyncRunnable)
+        // ColorOS takes ~300-850ms after hinge snaps shut to power up the cover display
+        mainHandler.postDelayed(delayedSyncRunnable, 350L)
+        mainHandler.postDelayed(delayedSyncRunnable, 900L)
     }
 
     private fun loadApps() {
@@ -221,40 +280,129 @@ class FlipLiteAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun syncCoverDisplayOverlay() {
+    private fun queryAllCandidateDisplays(): List<Display> {
+        val map = LinkedHashMap<Int, Display>()
+        // 1. Include disabled/cover displays on ColorOS / foldables
+        runCatching {
+            displayManager.getDisplays(DISPLAY_CATEGORY_ALL_INCLUDING_DISABLED)
+        }.getOrNull()?.forEach { map[it.displayId] = it }
+
+        // 2. Standard active displays
+        runCatching {
+            displayManager.displays
+        }.getOrNull()?.forEach { map[it.displayId] = it }
+
+        // 3. Explicit probe for Display #1 (common cover display ID on Oppo Find N3 Flip)
+        runCatching {
+            displayManager.getDisplay(1)
+        }.getOrNull()?.let { map[it.displayId] = it }
+
+        return map.values.toList()
+    }
+
+    private fun findActiveCoverDisplay(allDisplays: List<Display>): Display? {
+        // Priority 1: Non-default built-in cover display (do NOT exclude FLAG_PRESENTATION!)
+        val secondaryCandidates = allDisplays.filter { d ->
+            d.displayId != Display.DEFAULT_DISPLAY &&
+                !isExternalCastDisplay(d)
+        }
+        val activeSecondary = secondaryCandidates.firstOrNull { d ->
+            d.state == Display.STATE_ON ||
+                d.state == Display.STATE_DOZE ||
+                d.state == Display.STATE_DOZE_SUSPEND ||
+                (isHingeClosed && d.state != Display.STATE_OFF)
+        }
+        if (activeSecondary != null) return activeSecondary
+
+        // If hinge is physically closed and we have a secondary display even while transitioning
+        if (isHingeClosed && secondaryCandidates.isNotEmpty()) {
+            val defaultOff = allDisplays.firstOrNull { it.displayId == Display.DEFAULT_DISPLAY }
+                ?.state == Display.STATE_OFF
+            if (defaultOff) return secondaryCandidates.first()
+        }
+
+        // Priority 2: ColorOS 17 builds that reconfigure DEFAULT_DISPLAY to cover dimensions when folded
+        val defaultDisplay = allDisplays.firstOrNull { it.displayId == Display.DEFAULT_DISPLAY }
+        if (defaultDisplay != null && defaultDisplay.state != Display.STATE_OFF) {
+            val metrics = createDisplayContext(defaultDisplay).resources.displayMetrics
+            if (metrics.density > 0f) {
+                val widthDp = metrics.widthPixels / metrics.density
+                val heightDp = metrics.heightPixels / metrics.density
+                val minSide = minOf(widthDp, heightDp)
+                val maxSide = maxOf(widthDp, heightDp)
+                if (minSide <= 360f && maxSide <= 720f) {
+                    return defaultDisplay
+                }
+            }
+            // If hinge sensor explicitly confirms phone is closed while DEFAULT_DISPLAY is ON
+            if (isHingeClosed && secondaryCandidates.isEmpty()) {
+                return defaultDisplay
+            }
+        }
+        return null
+    }
+
+    private fun isExternalCastDisplay(display: Display): Boolean {
+        val nameLower = display.name?.lowercase().orEmpty()
+        return nameLower.contains("wifi") ||
+            nameLower.contains("cast") ||
+            nameLower.contains("virtual") ||
+            nameLower.contains("hdmi") ||
+            nameLower.contains("scrcpy")
+    }
+
+    private fun formatDisplaysSnapshot(displays: List<Display>): String {
+        if (displays.isEmpty()) return "Tidak ada display terdeteksi"
+        return displays.joinToString(" | ") { d ->
+            val dm = runCatching { createDisplayContext(d).resources.displayMetrics }.getOrNull()
+            val dims = if (dm != null) "${dm.widthPixels}×${dm.heightPixels}" else "?"
+            val stateName = when (d.state) {
+                Display.STATE_ON -> "ON"
+                Display.STATE_OFF -> "OFF"
+                Display.STATE_DOZE, Display.STATE_DOZE_SUSPEND -> "DOZE"
+                else -> "S${d.state}"
+            }
+            "D#${d.displayId}($dims,$stateName)"
+        }
+    }
+
+    private fun syncCoverDisplayOverlay(forceExpandIfWake: Boolean = false) {
+        val allDisplays = queryAllCandidateDisplays()
+        val snapshot = formatDisplaysSnapshot(allDisplays)
+
         val prefs = latestPrefsFlow.value
         if (!prefs.coverOverlayEnabled) {
-            CoverServiceState.updateDisplaySummary(null)
+            CoverServiceState.updateDisplaySnapshot(null, snapshot)
+            CoverServiceState.updateAttachStatus("Dinonaktifkan di pengaturan")
             detachOverlay()
             lastDisplayWasOn = false
             return
         }
 
-        val coverDisplay = findActiveCoverDisplay()
+        val coverDisplay = findActiveCoverDisplay(allDisplays)
         if (coverDisplay == null) {
-            CoverServiceState.updateDisplaySummary(null)
+            CoverServiceState.updateDisplaySnapshot(null, snapshot)
             detachOverlay()
             lastDisplayWasOn = false
             return
         }
 
-        val displayCtx = createDisplayContext(coverDisplay)
-        val dm = displayCtx.resources.displayMetrics
-        CoverServiceState.updateDisplaySummary(
+        val dm = runCatching { createDisplayContext(coverDisplay).resources.displayMetrics }.getOrNull()
+        val summary = if (dm != null) {
             "Display #${coverDisplay.displayId} • ${dm.widthPixels}×${dm.heightPixels}"
-        )
+        } else {
+            "Display #${coverDisplay.displayId}"
+        }
+        CoverServiceState.updateDisplaySnapshot(summary, snapshot)
 
-        val displayIsOn = coverDisplay.state == Display.STATE_ON
-        val justWokeUp = displayIsOn && !lastDisplayWasOn
+        val displayIsOn = coverDisplay.state == Display.STATE_ON ||
+            (isHingeClosed && coverDisplay.state != Display.STATE_OFF)
+        val justWokeUp = displayIsOn && (!lastDisplayWasOn || forceExpandIfWake)
         lastDisplayWasOn = displayIsOn
 
         if (attachedDisplayId != coverDisplay.displayId || overlayComposeView == null) {
             detachOverlay()
-            if (justWokeUp && prefs.autoExpandOnWake) {
-                isExpandedFlow.value = true
-            } else if (!displayIsOn) {
-                isExpandedFlow.value = false
-            }
+            isExpandedFlow.value = displayIsOn && prefs.autoExpandOnWake
             attachOverlay(coverDisplay)
         } else {
             if (justWokeUp && prefs.autoExpandOnWake) {
@@ -266,54 +414,115 @@ class FlipLiteAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun findActiveCoverDisplay(): Display? {
-        val displays = runCatching { displayManager.displays }.getOrNull() ?: return null
+    private fun attachOverlay(coverDisplay: Display) {
+        val targetDisplayId = coverDisplay.displayId
+        val canDraw = Settings.canDrawOverlays(applicationContext)
 
-        // 1. Primary path for Oppo Find N3 Flip: non-default built-in cover display currently active
-        val secondaryDisplay = displays.firstOrNull { d ->
-            d.displayId != Display.DEFAULT_DISPLAY &&
-                d.state != Display.STATE_OFF &&
-                (d.flags and Display.FLAG_PRESENTATION) == 0
-        }
-        if (secondaryDisplay != null) return secondaryDisplay
-
-        // 2. Fallback path: ColorOS builds where folded cover screen reconfigures DEFAULT_DISPLAY
-        val defaultDisplay = displays.firstOrNull { it.displayId == Display.DEFAULT_DISPLAY }
-        if (defaultDisplay != null && defaultDisplay.state != Display.STATE_OFF) {
-            val metrics = createDisplayContext(defaultDisplay).resources.displayMetrics
-            if (metrics.density > 0f) {
-                val widthDp = metrics.widthPixels / metrics.density
-                val heightDp = metrics.heightPixels / metrics.density
-                val minSide = minOf(widthDp, heightDp)
-                val maxSide = maxOf(widthDp, heightDp)
-                if (minSide <= 340f && maxSide <= 680f) {
-                    return defaultDisplay
+        // Build ordered attach strategies:
+        // 1. TYPE_APPLICATION_OVERLAY (most reliable on Android 14-17 / ColorOS 17 secondary displays!)
+        // 2. TYPE_ACCESSIBILITY_OVERLAY via createDisplayContext
+        // 3. TYPE_ACCESSIBILITY_OVERLAY via createWindowContext
+        val strategies = buildList {
+            if (canDraw) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    add(
+                        AttachStrategy(
+                            label = "OverlayWindowCtx",
+                            windowType = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                            contextProvider = {
+                                createWindowContext(
+                                    coverDisplay,
+                                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                                    null,
+                                )
+                            },
+                        )
+                    )
                 }
+                add(
+                    AttachStrategy(
+                        label = "OverlayDisplayCtx",
+                        windowType = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                        contextProvider = { createDisplayContext(coverDisplay) },
+                    )
+                )
+            }
+            add(
+                AttachStrategy(
+                    label = "A11yDisplayCtx",
+                    windowType = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    contextProvider = { createDisplayContext(coverDisplay) },
+                )
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                add(
+                    AttachStrategy(
+                        label = "A11yWindowCtx",
+                        windowType = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                        contextProvider = {
+                            createWindowContext(
+                                coverDisplay,
+                                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                                null,
+                            )
+                        },
+                    )
+                )
             }
         }
-        return null
+
+        val errors = mutableListOf<String>()
+
+        for (strategy in strategies) {
+            val ctx = runCatching { strategy.contextProvider() }.getOrElse { e ->
+                errors.add("${strategy.label}:ctx=${e.javaClass.simpleName}")
+                continue
+            }
+            val wm = ctx.getSystemService(WindowManager::class.java)
+            if (wm == null) {
+                errors.add("${strategy.label}:wm=null")
+                continue
+            }
+
+            val lifecycleOwner = OverlayLifecycleOwner().apply { onCreate() }
+            val composeView = createOverlayComposeView(ctx, lifecycleOwner, targetDisplayId)
+            val params = buildLayoutParams(
+                windowType = strategy.windowType,
+                expanded = isExpandedFlow.value,
+                onRightEdge = latestPrefsFlow.value.edgeHandleOnRight,
+                density = ctx.resources.displayMetrics.density,
+            )
+
+            val result = runCatching { wm.addView(composeView, params) }
+            if (result.isSuccess) {
+                overlayWindowManager = wm
+                overlayComposeView = composeView
+                overlayLifecycleOwner = lifecycleOwner
+                attachedDisplayId = targetDisplayId
+                attachedWindowType = strategy.windowType
+                CoverServiceState.updateAttachStatus(
+                    "Aktif di Display #$targetDisplayId (${strategy.label})"
+                )
+                return
+            } else {
+                lifecycleOwner.onDestroy()
+                val err = result.exceptionOrNull()
+                errors.add("${strategy.label}:${err?.javaClass?.simpleName}")
+            }
+        }
+
+        val hint = if (!canDraw) " (Aktifkan Izin Tampil di Atas App)" else ""
+        CoverServiceState.updateAttachStatus(
+            "Gagal pasang D#$targetDisplayId$hint: ${errors.joinToString(", ")}"
+        )
     }
 
-    private fun attachOverlay(coverDisplay: Display) {
-        val windowContext: Context = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                createWindowContext(
-                    coverDisplay,
-                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                    null,
-                )
-            } else {
-                createDisplayContext(coverDisplay)
-            }
-        }.getOrElse {
-            createDisplayContext(coverDisplay)
-        }
-
-        val wm = windowContext.getSystemService(WindowManager::class.java) ?: return
-        val lifecycleOwner = OverlayLifecycleOwner().apply { onCreate() }
-        val targetDisplayId = coverDisplay.displayId
-
-        val composeView = ComposeView(windowContext).apply {
+    private fun createOverlayComposeView(
+        windowContext: Context,
+        lifecycleOwner: OverlayLifecycleOwner,
+        targetDisplayId: Int,
+    ): ComposeView {
+        return ComposeView(windowContext).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setViewTreeLifecycleOwner(lifecycleOwner)
             setViewTreeSavedStateRegistryOwner(lifecycleOwner)
@@ -375,26 +584,6 @@ class FlipLiteAccessibilityService : AccessibilityService() {
                 }
             }
         }
-
-        val params = buildLayoutParams(
-            expanded = isExpandedFlow.value,
-            onRightEdge = latestPrefsFlow.value.edgeHandleOnRight,
-            density = windowContext.resources.displayMetrics.density,
-        )
-
-        val added = runCatching {
-            wm.addView(composeView, params)
-            true
-        }.getOrDefault(false)
-
-        if (added) {
-            overlayWindowManager = wm
-            overlayComposeView = composeView
-            overlayLifecycleOwner = lifecycleOwner
-            attachedDisplayId = targetDisplayId
-        } else {
-            lifecycleOwner.onDestroy()
-        }
     }
 
     private fun updateAttachedWindowLayout() {
@@ -402,6 +591,7 @@ class FlipLiteAccessibilityService : AccessibilityService() {
         val view = overlayComposeView ?: return
         val density = view.resources.displayMetrics.density
         val params = buildLayoutParams(
+            windowType = attachedWindowType,
             expanded = isExpandedFlow.value,
             onRightEdge = latestPrefsFlow.value.edgeHandleOnRight,
             density = density,
@@ -409,19 +599,22 @@ class FlipLiteAccessibilityService : AccessibilityService() {
         runCatching { wm.updateViewLayout(view, params) }
     }
 
+    @Suppress("DEPRECATION")
     private fun buildLayoutParams(
+        windowType: Int,
         expanded: Boolean,
         onRightEdge: Boolean,
         density: Float,
     ): WindowManager.LayoutParams {
-        val type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        val baseFlags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+
         return if (expanded) {
             WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
-                type,
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                windowType,
+                baseFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT,
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
@@ -431,15 +624,15 @@ class FlipLiteAccessibilityService : AccessibilityService() {
                 }
             }
         } else {
-            val widthPx = (24f * density).toInt().coerceAtLeast(36)
-            val heightPx = (88f * density).toInt().coerceAtLeast(120)
+            val widthPx = (28f * density).toInt().coerceAtLeast(44)
+            val heightPx = (96f * density).toInt().coerceAtLeast(136)
             WindowManager.LayoutParams(
                 widthPx,
                 heightPx,
-                type,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                windowType,
+                baseFlags or
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT,
             ).apply {
                 gravity = (if (onRightEdge) Gravity.END else Gravity.START) or Gravity.CENTER_VERTICAL
@@ -460,18 +653,38 @@ class FlipLiteAccessibilityService : AccessibilityService() {
         attachedDisplayId = Display.INVALID_DISPLAY
     }
 
-    private fun registerPackageBroadcasts() {
-        val filter = IntentFilter().apply {
+    private fun registerSystemBroadcasts() {
+        val pkgFilter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)
             addAction(Intent.ACTION_PACKAGE_REPLACED)
             addDataScheme("package")
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(packageReceiver, filter, RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(packageReceiver, filter)
+        val screenFilter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(systemEventReceiver, pkgFilter, RECEIVER_NOT_EXPORTED)
+            registerReceiver(systemEventReceiver, screenFilter, RECEIVER_EXPORTED)
+        } else {
+            registerReceiver(systemEventReceiver, pkgFilter)
+            registerReceiver(systemEventReceiver, screenFilter)
+        }
+    }
+
+    private data class AttachStrategy(
+        val label: String,
+        val windowType: Int,
+        val contextProvider: () -> Context,
+    )
+
+    companion object {
+        private const val DISPLAY_CATEGORY_ALL_INCLUDING_DISABLED =
+            "android.hardware.display.category.ALL_INCLUDING_DISABLED"
+        private const val HINGE_CLOSED_DEGREES = 22f
+        private const val HINGE_OPEN_DEGREES = 40f
     }
 }
 
@@ -492,7 +705,7 @@ private fun CoverEdgeHandlePill(
                     onDragStart = { accumulated = 0f },
                     onHorizontalDrag = { _, dragAmount ->
                         accumulated += dragAmount
-                        val triggered = if (onRightEdge) accumulated < -18f else accumulated > 18f
+                        val triggered = if (onRightEdge) accumulated < -16f else accumulated > 16f
                         if (triggered) {
                             onExpand()
                             accumulated = 0f
@@ -501,19 +714,19 @@ private fun CoverEdgeHandlePill(
                 )
             }
             .clickable(onClick = onExpand)
-            .padding(horizontal = 3.dp),
+            .padding(horizontal = 4.dp),
         contentAlignment = if (onRightEdge) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
         Box(
             modifier = Modifier
-                .width(6.dp)
-                .height(64.dp)
+                .width(7.dp)
+                .height(72.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(
                     if (hasNotifications) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.92f)
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.95f)
                     } else {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.58f)
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
                     }
                 ),
         )

@@ -112,6 +112,9 @@ class MainActivity : ComponentActivity() {
                             onOpenAccessibilitySettings = {
                                 viewModel.openAccessibilitySettings(this@MainActivity)
                             },
+                            onOpenOverlayPermissionSettings = {
+                                viewModel.openOverlayPermissionSettings(this@MainActivity)
+                            },
                             onOpenAppDetailsSettings = {
                                 viewModel.openAppDetailsSettings(this@MainActivity)
                             },

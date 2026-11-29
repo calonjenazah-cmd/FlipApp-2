@@ -247,6 +247,23 @@ class InstalledAppsRepository(context: Context) {
         }.getOrDefault(false)
     }
 
+    fun canDrawOverlays(): Boolean {
+        return runCatching { Settings.canDrawOverlays(appContext) }.getOrDefault(false)
+    }
+
+    fun openOverlayPermissionSettings(context: Context): Boolean {
+        val intent = Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:${appContext.packageName}"),
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
     fun openOppoMiniAppsSettings(context: Context): Boolean {
         // Known ColorOS / Oplus foldable sub-display settings entry points, falling back cleanly
         val candidateIntents = listOf(

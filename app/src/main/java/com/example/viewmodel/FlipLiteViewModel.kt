@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
+import com.example.accessibility.CoverDiagnostics
 import com.example.accessibility.CoverServiceState
 import com.example.data.AppEntry
 import com.example.data.ConciseNotification
@@ -35,6 +36,7 @@ class FlipLiteViewModel(application: Application) : AndroidViewModel(application
     private val coverPreviewModeFlow = MutableStateFlow(false)
     private val notificationAccessEnabledFlow = MutableStateFlow(appsRepo.isNotificationAccessEnabled())
     private val accessibilityEnabledFlow = MutableStateFlow(appsRepo.isAccessibilityServiceEnabled())
+    private val canDrawOverlaysFlow = MutableStateFlow(appsRepo.canDrawOverlays())
     private val feedbackMessageFlow = MutableStateFlow<String?>(null)
 
     private val baseDataFlow = combine(
@@ -59,10 +61,10 @@ class FlipLiteViewModel(application: Application) : AndroidViewModel(application
 
     private val accessibilityFlow = combine(
         accessibilityEnabledFlow,
-        CoverServiceState.isRunning,
-        CoverServiceState.detectedDisplaySummary,
-    ) { enabled, running, displaySummary ->
-        AccessibilitySnapshot(enabled, running, displaySummary)
+        canDrawOverlaysFlow,
+        CoverServiceState.diagnostics,
+    ) { enabled, canDraw, diagnostics ->
+        AccessibilitySnapshot(enabled, canDraw, diagnostics)
     }
 
     val uiState: StateFlow<FlipLiteUiState> = combine(
@@ -110,9 +112,13 @@ class FlipLiteViewModel(application: Application) : AndroidViewModel(application
             notifications = base.notifications,
             isNotificationAccessEnabled = ui.notifAccess,
             isNotificationServiceConnected = base.connected,
-            isAccessibilityEnabled = a11y.enabled || a11y.running,
-            isAccessibilityServiceRunning = a11y.running,
-            detectedCoverDisplaySummary = a11y.displaySummary,
+            isAccessibilityEnabled = a11y.enabled || a11y.diagnostics.isRunning,
+            isAccessibilityServiceRunning = a11y.diagnostics.isRunning,
+            canDrawOverlays = a11y.canDrawOverlays,
+            detectedCoverDisplaySummary = a11y.diagnostics.detectedDisplaySummary,
+            lastCoverAttachStatus = a11y.diagnostics.lastAttachStatus,
+            displaysSnapshot = a11y.diagnostics.displaysSnapshot,
+            lastHingeAngle = a11y.diagnostics.hingeAngle,
             coverOverlayEnabled = base.prefs.coverOverlayEnabled,
             autoExpandOnWake = base.prefs.autoExpandOnWake,
             edgeHandleOnRight = base.prefs.edgeHandleOnRight,
@@ -152,6 +158,7 @@ class FlipLiteViewModel(application: Application) : AndroidViewModel(application
     fun refreshSystemPermissions() {
         notificationAccessEnabledFlow.value = appsRepo.isNotificationAccessEnabled()
         accessibilityEnabledFlow.value = appsRepo.isAccessibilityServiceEnabled()
+        canDrawOverlaysFlow.value = appsRepo.canDrawOverlays()
     }
 
     suspend fun loadAppIcon(packageName: String): ImageBitmap? = appsRepo.loadAppIcon(packageName)
@@ -262,6 +269,10 @@ class FlipLiteViewModel(application: Application) : AndroidViewModel(application
         appsRepo.openAppDetailsSettings(context)
     }
 
+    fun openOverlayPermissionSettings(context: Context) {
+        appsRepo.openOverlayPermissionSettings(context)
+    }
+
     fun openOppoMiniAppsSettings(context: Context) {
         val opened = appsRepo.openOppoMiniAppsSettings(context)
         if (!opened) {
@@ -291,7 +302,7 @@ class FlipLiteViewModel(application: Application) : AndroidViewModel(application
 
     private data class AccessibilitySnapshot(
         val enabled: Boolean,
-        val running: Boolean,
-        val displaySummary: String?,
+        val canDrawOverlays: Boolean,
+        val diagnostics: CoverDiagnostics,
     )
 }

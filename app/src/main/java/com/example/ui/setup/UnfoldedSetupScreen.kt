@@ -96,6 +96,7 @@ fun UnfoldedSetupScreen(
     onClearAllNotifications: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
+    onOpenOverlayPermissionSettings: () -> Unit,
     onOpenAppDetailsSettings: () -> Unit,
     onOpenOppoMiniAppsSettings: () -> Unit,
     onToggleFavorite: (AppEntry) -> Unit,
@@ -160,10 +161,15 @@ fun UnfoldedSetupScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     AccessibilityCoverCard(
                         isEnabled = uiState.isAccessibilityEnabled,
+                        canDrawOverlays = uiState.canDrawOverlays,
                         displaySummary = uiState.detectedCoverDisplaySummary,
+                        lastAttachStatus = uiState.lastCoverAttachStatus,
+                        displaysSnapshot = uiState.displaysSnapshot,
+                        hingeAngle = uiState.lastHingeAngle,
                         expanded = a11yGuideExpanded,
                         onToggleExpanded = { a11yGuideExpanded = !a11yGuideExpanded },
                         onOpenAccessibilitySettings = onOpenAccessibilitySettings,
+                        onOpenOverlayPermissionSettings = onOpenOverlayPermissionSettings,
                         onOpenAppInfoSettings = onOpenAppDetailsSettings,
                     )
                     NotificationIntegrationCard(
@@ -416,18 +422,24 @@ private fun SetupHeroBanner(
 @Composable
 private fun AccessibilityCoverCard(
     isEnabled: Boolean,
+    canDrawOverlays: Boolean,
     displaySummary: String?,
+    lastAttachStatus: String?,
+    displaysSnapshot: String?,
+    hingeAngle: Float?,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
+    onOpenOverlayPermissionSettings: () -> Unit,
     onOpenAppInfoSettings: () -> Unit,
 ) {
+    val allReady = isEnabled && canDrawOverlays
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             width = 1.dp,
-            color = if (isEnabled) {
+            color = if (allReady) {
                 MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
             } else {
                 MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
@@ -446,7 +458,7 @@ private fun AccessibilityCoverCard(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = if (isEnabled) {
+                    color = if (allReady) {
                         MaterialTheme.colorScheme.primaryContainer
                     } else {
                         MaterialTheme.colorScheme.errorContainer
@@ -457,7 +469,7 @@ private fun AccessibilityCoverCard(
                         Icon(
                             imageVector = Icons.Rounded.AccessibilityNew,
                             contentDescription = null,
-                            tint = if (isEnabled) {
+                            tint = if (allReady) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.error
@@ -482,13 +494,16 @@ private fun AccessibilityCoverCard(
                                     else R.string.integration_a11y_inactive
                                 )
                             )
-                            if (!displaySummary.isNullOrBlank()) {
-                                append(" • ")
-                                append(displaySummary)
-                            }
+                            append(" • ")
+                            append(
+                                stringResource(
+                                    if (canDrawOverlays) R.string.integration_overlay_granted
+                                    else R.string.integration_overlay_needed
+                                )
+                            )
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isEnabled) {
+                        color = if (allReady) {
                             MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.error
@@ -505,19 +520,54 @@ private fun AccessibilityCoverCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            // Primary ColorOS 17 overlay permission button (critical for secondary cover display)
+            Button(
+                onClick = onOpenOverlayPermissionSettings,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (canDrawOverlays) {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                    contentColor = if (canDrawOverlays) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onPrimary
+                    },
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("setup_open_overlay_permission_button"),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (canDrawOverlays) R.string.integration_overlay_granted
+                        else R.string.integration_overlay_button
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Button(
+                OutlinedButton(
                     onClick = onOpenAccessibilitySettings,
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                        else MaterialTheme.colorScheme.outline,
                     ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("setup_open_accessibility_button"),
@@ -549,6 +599,52 @@ private fun AccessibilityCoverCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+            }
+
+            if (!displaysSnapshot.isNullOrBlank() || !lastAttachStatus.isNullOrBlank() || hingeAngle != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.integration_diag_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    if (!displaySummary.isNullOrBlank()) {
+                        Text(
+                            text = "Cover: $displaySummary",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    if (!lastAttachStatus.isNullOrBlank()) {
+                        Text(
+                            text = "Status: $lastAttachStatus",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    if (!displaysSnapshot.isNullOrBlank()) {
+                        Text(
+                            text = "Layar: $displaysSnapshot",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (hingeAngle != null) {
+                        Text(
+                            text = "Engsel: ${hingeAngle.toInt()}°",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 

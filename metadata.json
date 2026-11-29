@@ -1,0 +1,6 @@
+{
+  "name": "FlipLite",
+  "description": "Ultra-lightweight AMOLED cover screen launcher for Oppo Find N3 Flip with 3-column grid, swipe gestures, concise notifications, and unfolded setup mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

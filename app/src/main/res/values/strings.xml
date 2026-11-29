@@ -1,0 +1,105 @@
+<resources>
+    <string name="app_name">FlipLite</string>
+    <string name="notification_service_label">Notifikasi Ringkas FlipLite</string>
+
+    <!-- Cover Screen Pages -->
+    <string name="page_notifications">Notifikasi</string>
+    <string name="page_favorites">Favorit</string>
+    <string name="page_all_apps">Semua</string>
+
+    <!-- Cover Screen Notifications -->
+    <string name="notifications_title">Notifikasi</string>
+    <string name="notifications_clear_all">Hapus Semua</string>
+    <string name="notifications_empty_title">Semua bersih</string>
+    <string name="notifications_empty_subtitle">Notifikasi masuk akan tampil ringkas di sini</string>
+    <string name="notifications_permission_title">Akses notifikasi belum aktif</string>
+    <string name="notifications_permission_subtitle">Aktifkan izin agar pengirim pesan tampil di cover screen</string>
+    <string name="notifications_permission_cta">Aktifkan Izin</string>
+    <string name="notifications_tap_to_open">Ketuk untuk buka</string>
+    <string name="notifications_just_now">Baru saja</string>
+    <string name="notifications_minutes_ago">%1$d mnt</string>
+    <string name="notifications_hours_ago">%1$d jam</string>
+
+    <!-- Cover Screen Favorites & All Apps -->
+    <string name="favorites_empty_title">Belum ada favorit</string>
+    <string name="favorites_empty_subtitle">Geser ke kanan ke Semua App lalu tahan ikon untuk menyematkan</string>
+    <string name="favorites_go_all_apps">Pilih Aplikasi</string>
+    <string name="all_apps_search_placeholder">Cari aplikasi…</string>
+    <string name="all_apps_empty_search">Aplikasi tidak ditemukan</string>
+    <string name="all_apps_loading">Memuat aplikasi…</string>
+    <string name="cover_unread_badge_cd">%1$d notifikasi belum dibaca</string>
+
+    <!-- Quick Action Sheet -->
+    <string name="action_pin_favorite">Sematkan ke Favorit</string>
+    <string name="action_unpin_favorite">Hapus dari Favorit</string>
+    <string name="action_hide_app">Sembunyikan dari Daftar</string>
+    <string name="action_open_app">Buka Aplikasi</string>
+    <string name="action_cancel">Batal</string>
+
+    <!-- Unfolded Setup Mode -->
+    <string name="setup_hero_badge">OPPO FIND N3 FLIP • COVER LAUNCHER</string>
+    <string name="setup_hero_title">FlipLite</string>
+    <string name="setup_hero_subtitle">AMOLED hitam murni, grid 3 kolom, navigasi geser instan.</string>
+    <string name="setup_preview_cta">Pratinjau Cover Screen</string>
+    <string name="setup_preview_exit">Tutup Pratinjau</string>
+    <string name="setup_preview_banner">Simulasi Cover Screen 3,26\" (17:9)</string>
+
+    <!-- System Integration Cards -->
+    <string name="integration_notif_title">Notifikasi Sistem</string>
+    <string name="integration_notif_active">Aktif &amp; Ringkas</string>
+    <string name="integration_notif_inactive">Perlu Izin</string>
+    <string name="integration_notif_desc">Tampilkan pengirim dan buka aplikasi langsung dari cover screen.</string>
+    <string name="integration_notif_button">Atur Izin</string>
+
+    <string name="integration_oppo_title">Aplikasi Mini Oppo</string>
+    <string name="integration_oppo_badge">ColorOS Siap</string>
+    <string name="integration_oppo_desc">Tambahkan FlipLite di Pengaturan &gt; Fitur Lipat &gt; Aplikasi Mini agar dapat dibuka penuh di cover screen.</string>
+    <string name="integration_oppo_guide_toggle">Panduan 3 Langkah</string>
+    <string name="integration_oppo_step_1">1. Buka Pengaturan &gt; Fitur Lipat &gt; Aplikasi Mini di Oppo Find N3 Flip.</string>
+    <string name="integration_oppo_step_2">2. Cari dan aktifkan FlipLite pada daftar aplikasi yang diizinkan.</string>
+    <string name="integration_oppo_step_3">3. Tutup ponsel, buka FlipLite di cover screen, lalu geser kanan/kiri untuk akses instan.</string>
+    <string name="integration_oppo_open_settings">Buka Pengaturan</string>
+
+    <!-- Setup Tabs -->
+    <string name="tab_favorites">Favorit (%1$d)</string>
+    <string name="tab_apps">Aplikasi (%1$d)</string>
+    <string name="tab_display">Tampilan</string>
+
+    <!-- Favorites Management -->
+    <string name="setup_favorites_hint">Urutan di sini langsung diterapkan pada grid 3 kolom cover screen.</string>
+    <string name="setup_favorites_empty">Belum ada aplikasi favorit. Pilih dari tab Aplikasi.</string>
+    <string name="cd_move_up">Pindah ke atas</string>
+    <string name="cd_move_down">Pindah ke bawah</string>
+    <string name="cd_remove_favorite">Hapus dari favorit</string>
+    <string name="cd_toggle_favorite">Ubah status favorit</string>
+    <string name="cd_toggle_hidden">Sembunyikan atau tampilkan aplikasi</string>
+    <string name="cd_clear_search">Hapus pencarian</string>
+    <string name="cd_close_preview">Tutup pratinjau cover screen</string>
+    <string name="cd_dismiss_notification">Hapus notifikasi</string>
+    <string name="cd_app_icon">Ikon %1$s</string>
+    <string name="cd_hero_art">Ilustrasi cover screen Oppo Find N3 Flip</string>
+
+    <!-- Apps Management -->
+    <string name="setup_apps_search">Cari nama aplikasi atau paket…</string>
+    <string name="setup_apps_hidden_label">Disembunyikan</string>
+    <string name="setup_apps_favorite_label">Favorit</string>
+
+    <!-- Display Preferences -->
+    <string name="pref_show_labels_title">Tampilkan Nama Aplikasi</string>
+    <string name="pref_show_labels_desc">Label 1 baris di bawah ikon pada grid cover screen</string>
+    <string name="pref_show_clock_title">Jam Minimalis di Header</string>
+    <string name="pref_show_clock_desc">Tampilkan jam digital presisi dan titik notifikasi di atas Favorit</string>
+    <string name="pref_icon_scale_title">Ukuran Ikon Cover Screen</string>
+    <string name="pref_icon_compact">Ringkas</string>
+    <string name="pref_icon_standard">Standar</string>
+    <string name="pref_icon_large">Besar</string>
+    <string name="pref_gesture_summary_title">Navigasi Gesture Aktif</string>
+    <string name="pref_gesture_summary_desc">Geser ke kanan untuk Notifikasi • Tengah untuk Favorit • Geser ke kiri untuk Semua Aplikasi • Tahan ikon untuk sematkan.</string>
+
+    <!-- Feedback Messages -->
+    <string name="msg_launch_failed">Tidak dapat membuka %1$s</string>
+    <string name="msg_pinned_favorite">%1$s disematkan ke Favorit</string>
+    <string name="msg_unpinned_favorite">%1$s dihapus dari Favorit</string>
+    <string name="msg_app_hidden">%1$s disembunyikan</string>
+    <string name="msg_settings_unavailable">Buka Pengaturan &gt; Fitur Lipat &gt; Aplikasi Mini secara manual</string>
+</resources>

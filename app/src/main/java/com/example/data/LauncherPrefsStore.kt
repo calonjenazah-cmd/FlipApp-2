@@ -30,6 +30,9 @@ class LauncherPrefsStore(context: Context) {
             showCompactClock = prefs[KEY_SHOW_COMPACT_CLOCK] ?: true,
             iconScale = IconScale.fromName(prefs[KEY_ICON_SCALE]),
             hasInitializedDefaults = prefs[KEY_INITIALIZED_DEFAULTS] ?: false,
+            coverOverlayEnabled = prefs[KEY_COVER_OVERLAY_ENABLED] ?: true,
+            autoExpandOnWake = prefs[KEY_AUTO_EXPAND_ON_WAKE] ?: true,
+            edgeHandleOnRight = prefs[KEY_EDGE_HANDLE_ON_RIGHT] ?: true,
         )
     }
 
@@ -112,6 +115,24 @@ class LauncherPrefsStore(context: Context) {
         }
     }
 
+    suspend fun setCoverOverlayEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_COVER_OVERLAY_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setAutoExpandOnWake(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_AUTO_EXPAND_ON_WAKE] = enabled
+        }
+    }
+
+    suspend fun setEdgeHandleOnRight(onRight: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_EDGE_HANDLE_ON_RIGHT] = onRight
+        }
+    }
+
     companion object {
         private const val DELIMITER = "|"
         private val KEY_FAVORITES_ORDERED = stringPreferencesKey("favorites_ordered")
@@ -120,5 +141,8 @@ class LauncherPrefsStore(context: Context) {
         private val KEY_SHOW_COMPACT_CLOCK = booleanPreferencesKey("show_compact_clock")
         private val KEY_ICON_SCALE = stringPreferencesKey("icon_scale")
         private val KEY_INITIALIZED_DEFAULTS = booleanPreferencesKey("initialized_defaults")
+        private val KEY_COVER_OVERLAY_ENABLED = booleanPreferencesKey("cover_overlay_enabled")
+        private val KEY_AUTO_EXPAND_ON_WAKE = booleanPreferencesKey("auto_expand_on_wake")
+        private val KEY_EDGE_HANDLE_ON_RIGHT = booleanPreferencesKey("edge_handle_on_right")
     }
 }

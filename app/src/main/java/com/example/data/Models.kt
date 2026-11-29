@@ -36,6 +36,9 @@ data class LauncherPrefs(
     val showCompactClock: Boolean = true,
     val iconScale: IconScale = IconScale.STANDARD,
     val hasInitializedDefaults: Boolean = false,
+    val coverOverlayEnabled: Boolean = true,
+    val autoExpandOnWake: Boolean = true,
+    val edgeHandleOnRight: Boolean = true,
 )
 
 data class FlipLiteUiState(
@@ -50,6 +53,12 @@ data class FlipLiteUiState(
     val notifications: List<ConciseNotification> = emptyList(),
     val isNotificationAccessEnabled: Boolean = false,
     val isNotificationServiceConnected: Boolean = false,
+    val isAccessibilityEnabled: Boolean = false,
+    val isAccessibilityServiceRunning: Boolean = false,
+    val detectedCoverDisplaySummary: String? = null,
+    val coverOverlayEnabled: Boolean = true,
+    val autoExpandOnWake: Boolean = true,
+    val edgeHandleOnRight: Boolean = true,
     val showAppLabels: Boolean = true,
     val showCompactClock: Boolean = true,
     val iconScale: IconScale = IconScale.STANDARD,

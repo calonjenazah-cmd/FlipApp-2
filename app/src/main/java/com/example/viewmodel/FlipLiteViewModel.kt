@@ -6,11 +6,13 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
+import com.example.accessibility.CoverServiceState
 import com.example.data.AppEntry
 import com.example.data.ConciseNotification
 import com.example.data.FlipLiteUiState
 import com.example.data.IconScale
 import com.example.data.InstalledAppsRepository
+import com.example.data.LauncherPrefs
 import com.example.data.LauncherPrefsStore
 import com.example.notifications.NotificationRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +34,7 @@ class FlipLiteViewModel(application: Application) : AndroidViewModel(application
     private val setupSearchQueryFlow = MutableStateFlow("")
     private val coverPreviewModeFlow = MutableStateFlow(false)
     private val notificationAccessEnabledFlow = MutableStateFlow(appsRepo.isNotificationAccessEnabled())
+    private val accessibilityEnabledFlow = MutableStateFlow(appsRepo.isAccessibilityServiceEnabled())
     private val feedbackMessageFlow = MutableStateFlow<String?>(null)
 
     private val baseDataFlow = combine(
@@ -54,7 +57,19 @@ class FlipLiteViewModel(application: Application) : AndroidViewModel(application
         InteractionSnapshot(coverQuery, setupQuery, previewMode, notifAccess, feedback)
     }
 
-    val uiState: StateFlow<FlipLiteUiState> = combine(baseDataFlow, interactionFlow) { base, ui ->
+    private val accessibilityFlow = combine(
+        accessibilityEnabledFlow,
+        CoverServiceState.isRunning,
+        CoverServiceState.detectedDisplaySummary,
+    ) { enabled, running, displaySummary ->
+        AccessibilitySnapshot(enabled, running, displaySummary)
+    }
+
+    val uiState: StateFlow<FlipLiteUiState> = combine(
+        baseDataFlow,
+        interactionFlow,
+        accessibilityFlow,
+    ) { base, ui, a11y ->
         val byPackage = base.installed.associateBy { it.packageName }
         val hiddenSet = base.prefs.hiddenPackages
 
@@ -95,6 +110,12 @@ class FlipLiteViewModel(application: Application) : AndroidViewModel(application
             notifications = base.notifications,
             isNotificationAccessEnabled = ui.notifAccess,
             isNotificationServiceConnected = base.connected,
+            isAccessibilityEnabled = a11y.enabled || a11y.running,
+            isAccessibilityServiceRunning = a11y.running,
+            detectedCoverDisplaySummary = a11y.displaySummary,
+            coverOverlayEnabled = base.prefs.coverOverlayEnabled,
+            autoExpandOnWake = base.prefs.autoExpandOnWake,
+            edgeHandleOnRight = base.prefs.edgeHandleOnRight,
             showAppLabels = base.prefs.showAppLabels,
             showCompactClock = base.prefs.showCompactClock,
             iconScale = base.prefs.iconScale,
@@ -128,8 +149,9 @@ class FlipLiteViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun refreshNotificationAccess() {
+    fun refreshSystemPermissions() {
         notificationAccessEnabledFlow.value = appsRepo.isNotificationAccessEnabled()
+        accessibilityEnabledFlow.value = appsRepo.isAccessibilityServiceEnabled()
     }
 
     suspend fun loadAppIcon(packageName: String): ImageBitmap? = appsRepo.loadAppIcon(packageName)
@@ -204,6 +226,18 @@ class FlipLiteViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { prefsStore.setIconScale(scale) }
     }
 
+    fun setCoverOverlayEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsStore.setCoverOverlayEnabled(enabled) }
+    }
+
+    fun setAutoExpandOnWake(enabled: Boolean) {
+        viewModelScope.launch { prefsStore.setAutoExpandOnWake(enabled) }
+    }
+
+    fun setEdgeHandleOnRight(onRight: Boolean) {
+        viewModelScope.launch { prefsStore.setEdgeHandleOnRight(onRight) }
+    }
+
     fun updateCoverSearch(query: String) {
         coverSearchQueryFlow.value = query
     }
@@ -220,6 +254,14 @@ class FlipLiteViewModel(application: Application) : AndroidViewModel(application
         appsRepo.openNotificationListenerSettings(context)
     }
 
+    fun openAccessibilitySettings(context: Context) {
+        appsRepo.openAccessibilitySettings(context)
+    }
+
+    fun openAppDetailsSettings(context: Context) {
+        appsRepo.openAppDetailsSettings(context)
+    }
+
     fun openOppoMiniAppsSettings(context: Context) {
         val opened = appsRepo.openOppoMiniAppsSettings(context)
         if (!opened) {
@@ -234,7 +276,7 @@ class FlipLiteViewModel(application: Application) : AndroidViewModel(application
     private data class BaseSnapshot(
         val installed: List<AppEntry>,
         val loading: Boolean,
-        val prefs: com.example.data.LauncherPrefs,
+        val prefs: LauncherPrefs,
         val notifications: List<ConciseNotification>,
         val connected: Boolean,
     )
@@ -245,5 +287,11 @@ class FlipLiteViewModel(application: Application) : AndroidViewModel(application
         val previewMode: Boolean,
         val notifAccess: Boolean,
         val feedback: String?,
+    )
+
+    private data class AccessibilitySnapshot(
+        val enabled: Boolean,
+        val running: Boolean,
+        val displaySummary: String?,
     )
 }

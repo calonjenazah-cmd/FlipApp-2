@@ -101,5 +101,28 @@
     <string name="msg_pinned_favorite">%1$s disematkan ke Favorit</string>
     <string name="msg_unpinned_favorite">%1$s dihapus dari Favorit</string>
     <string name="msg_app_hidden">%1$s disembunyikan</string>
-    <string name="msg_settings_unavailable">Buka Pengaturan &gt; Fitur Lipat &gt; Aplikasi Mini secara manual</string>
+    <string name="msg_settings_unavailable">Buka Pengaturan perangkat secara manual</string>
+
+    <!-- Accessibility Cover Screen Service -->
+    <string name="accessibility_service_label">FlipLite Cover Screen</string>
+    <string name="accessibility_service_description">Menampilkan launcher AMOLED FlipLite langsung di cover screen Oppo Find N3 Flip tanpa perlu daftar Aplikasi Mini. FlipLite tidak membaca isi teks layar atau kata sandi Anda.</string>
+    <string name="integration_a11y_title">Cover Screen Otomatis (Aksesibilitas)</string>
+    <string name="integration_a11y_active">Aktif di Layar Luar</string>
+    <string name="integration_a11y_inactive">Belum Aktif</string>
+    <string name="integration_a11y_desc">Menampilkan FlipLite langsung di cover screen saat ponsel dilipat tanpa bergantung pada whitelist Aplikasi Mini ColorOS.</string>
+    <string name="integration_a11y_button">Buka Aksesibilitas</string>
+    <string name="integration_a11y_app_info_button">Info Aplikasi (Izin Terbatas)</string>
+    <string name="integration_a11y_guide_toggle">Panduan Aktivasi ColorOS</string>
+    <string name="integration_a11y_step_1">1. Ketuk Info Aplikasi di bawah &gt; ikon titik tiga kanan atas &gt; Izinkan pengaturan terbatas (khusus APK sideload ColorOS).</string>
+    <string name="integration_a11y_step_2">2. Ketuk Buka Aksesibilitas &gt; Aplikasi yang diunduh &gt; aktifkan FlipLite Cover Screen.</string>
+    <string name="integration_a11y_step_3">3. Lipat ponsel Anda. FlipLite langsung tampil di cover screen atau bisa ditarik kapan saja dari bilah mint di tepi layar.</string>
+    <string name="pref_cover_overlay_title">Aktifkan Launcher Cover Screen</string>
+    <string name="pref_cover_overlay_desc">Tampilkan FlipLite otomatis di layar luar saat ponsel dilipat</string>
+    <string name="pref_auto_expand_title">Buka Otomatis Saat Cover Menyala</string>
+    <string name="pref_auto_expand_desc">Langsung tampilkan grid Favorit saat layar luar bangun; matikan untuk hanya tampilkan bilah tepi</string>
+    <string name="pref_edge_side_title">Posisi Bilah Geser Tepi</string>
+    <string name="pref_edge_left">Tepi Kiri</string>
+    <string name="pref_edge_right">Tepi Kanan</string>
+    <string name="cd_minimize_cover_overlay">Perkecil ke bilah tepi</string>
+    <string name="cd_open_cover_overlay">Buka launcher FlipLite</string>
 </resources>

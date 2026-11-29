@@ -109,6 +109,12 @@ class MainActivity : ComponentActivity() {
                             onOpenNotificationSettings = {
                                 viewModel.openNotificationSettings(this@MainActivity)
                             },
+                            onOpenAccessibilitySettings = {
+                                viewModel.openAccessibilitySettings(this@MainActivity)
+                            },
+                            onOpenAppDetailsSettings = {
+                                viewModel.openAppDetailsSettings(this@MainActivity)
+                            },
                             onOpenOppoMiniAppsSettings = {
                                 viewModel.openOppoMiniAppsSettings(this@MainActivity)
                             },
@@ -122,6 +128,9 @@ class MainActivity : ComponentActivity() {
                             onSetShowAppLabels = viewModel::setShowAppLabels,
                             onSetShowCompactClock = viewModel::setShowCompactClock,
                             onSetIconScale = viewModel::setIconScale,
+                            onSetCoverOverlayEnabled = viewModel::setCoverOverlayEnabled,
+                            onSetAutoExpandOnWake = viewModel::setAutoExpandOnWake,
+                            onSetEdgeHandleOnRight = viewModel::setEdgeHandleOnRight,
                             onCoverSearchChange = viewModel::updateCoverSearch,
                             onSetupSearchChange = viewModel::updateSetupSearch,
                             onSetCoverPreviewMode = viewModel::setCoverPreviewMode,
@@ -148,7 +157,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        viewModel.refreshNotificationAccess()
+        viewModel.refreshSystemPermissions()
     }
 
     override fun onDestroy() {

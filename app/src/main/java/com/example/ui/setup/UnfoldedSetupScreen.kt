@@ -28,9 +28,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -93,6 +95,8 @@ fun UnfoldedSetupScreen(
     onDismissNotification: (String) -> Unit,
     onClearAllNotifications: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
+    onOpenAppDetailsSettings: () -> Unit,
     onOpenOppoMiniAppsSettings: () -> Unit,
     onToggleFavorite: (AppEntry) -> Unit,
     onMoveFavorite: (String, Int) -> Unit,
@@ -100,6 +104,9 @@ fun UnfoldedSetupScreen(
     onSetShowAppLabels: (Boolean) -> Unit,
     onSetShowCompactClock: (Boolean) -> Unit,
     onSetIconScale: (IconScale) -> Unit,
+    onSetCoverOverlayEnabled: (Boolean) -> Unit,
+    onSetAutoExpandOnWake: (Boolean) -> Unit,
+    onSetEdgeHandleOnRight: (Boolean) -> Unit,
     onCoverSearchChange: (String) -> Unit,
     onSetupSearchChange: (String) -> Unit,
     onSetCoverPreviewMode: (Boolean) -> Unit,
@@ -124,6 +131,7 @@ fun UnfoldedSetupScreen(
     }
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var a11yGuideExpanded by rememberSaveable { mutableStateOf(!uiState.isAccessibilityEnabled) }
     var oppoGuideExpanded by rememberSaveable { mutableStateOf(false) }
 
     Box(
@@ -150,6 +158,14 @@ fun UnfoldedSetupScreen(
 
             item(key = "integrations") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AccessibilityCoverCard(
+                        isEnabled = uiState.isAccessibilityEnabled,
+                        displaySummary = uiState.detectedCoverDisplaySummary,
+                        expanded = a11yGuideExpanded,
+                        onToggleExpanded = { a11yGuideExpanded = !a11yGuideExpanded },
+                        onOpenAccessibilitySettings = onOpenAccessibilitySettings,
+                        onOpenAppInfoSettings = onOpenAppDetailsSettings,
+                    )
                     NotificationIntegrationCard(
                         isEnabled = uiState.isNotificationAccessEnabled,
                         onOpenSettings = onOpenNotificationSettings,
@@ -281,9 +297,15 @@ fun UnfoldedSetupScreen(
                 else -> {
                     item(key = "display_prefs") {
                         DisplayPreferencesSection(
+                            coverOverlayEnabled = uiState.coverOverlayEnabled,
+                            autoExpandOnWake = uiState.autoExpandOnWake,
+                            edgeHandleOnRight = uiState.edgeHandleOnRight,
                             showAppLabels = uiState.showAppLabels,
                             showCompactClock = uiState.showCompactClock,
                             iconScale = uiState.iconScale,
+                            onSetCoverOverlayEnabled = onSetCoverOverlayEnabled,
+                            onSetAutoExpandOnWake = onSetAutoExpandOnWake,
+                            onSetEdgeHandleOnRight = onSetEdgeHandleOnRight,
                             onSetShowAppLabels = onSetShowAppLabels,
                             onSetShowCompactClock = onSetShowCompactClock,
                             onSetIconScale = onSetIconScale,
@@ -385,6 +407,194 @@ private fun SetupHeroBanner(
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccessibilityCoverCard(
+    isEnabled: Boolean,
+    displaySummary: String?,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
+    onOpenAppInfoSettings: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isEnabled) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+            } else {
+                MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
+            },
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (isEnabled) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.errorContainer
+                    },
+                    modifier = Modifier.size(42.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.AccessibilityNew,
+                            contentDescription = null,
+                            tint = if (isEnabled) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            },
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.integration_a11y_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = buildString {
+                            append(
+                                stringResource(
+                                    if (isEnabled) R.string.integration_a11y_active
+                                    else R.string.integration_a11y_inactive
+                                )
+                            )
+                            if (!displaySummary.isNullOrBlank()) {
+                                append(" • ")
+                                append(displaySummary)
+                            }
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isEnabled) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = stringResource(R.string.integration_a11y_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = onOpenAccessibilitySettings,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("setup_open_accessibility_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.integration_a11y_button),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onOpenAppInfoSettings,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.testTag("setup_open_app_info_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = stringResource(R.string.integration_a11y_app_info_button),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            TextButton(
+                onClick = onToggleExpanded,
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                modifier = Modifier.testTag("setup_a11y_guide_toggle"),
+            ) {
+                Text(
+                    text = stringResource(R.string.integration_a11y_guide_toggle),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.integration_a11y_step_1),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.integration_a11y_step_2),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.integration_a11y_step_3),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
                 }
             }
         }
@@ -857,14 +1067,100 @@ private fun InstalledAppManageRow(
 
 @Composable
 private fun DisplayPreferencesSection(
+    coverOverlayEnabled: Boolean,
+    autoExpandOnWake: Boolean,
+    edgeHandleOnRight: Boolean,
     showAppLabels: Boolean,
     showCompactClock: Boolean,
     iconScale: IconScale,
+    onSetCoverOverlayEnabled: (Boolean) -> Unit,
+    onSetAutoExpandOnWake: (Boolean) -> Unit,
+    onSetEdgeHandleOnRight: (Boolean) -> Unit,
     onSetShowAppLabels: (Boolean) -> Unit,
     onSetShowCompactClock: (Boolean) -> Unit,
     onSetIconScale: (IconScale) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        PreferenceToggleCard(
+            title = stringResource(R.string.pref_cover_overlay_title),
+            subtitle = stringResource(R.string.pref_cover_overlay_desc),
+            checked = coverOverlayEnabled,
+            testTag = "pref_toggle_cover_overlay",
+            onCheckedChange = onSetCoverOverlayEnabled,
+        )
+        PreferenceToggleCard(
+            title = stringResource(R.string.pref_auto_expand_title),
+            subtitle = stringResource(R.string.pref_auto_expand_desc),
+            checked = autoExpandOnWake,
+            testTag = "pref_toggle_auto_expand",
+            onCheckedChange = onSetAutoExpandOnWake,
+        )
+
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.pref_edge_side_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val edgeOptions = listOf(
+                        false to stringResource(R.string.pref_edge_left),
+                        true to stringResource(R.string.pref_edge_right),
+                    )
+                    edgeOptions.forEach { (isRight, label) ->
+                        val selected = isRight == edgeHandleOnRight
+                        Surface(
+                            onClick = { onSetEdgeHandleOnRight(isRight) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                },
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag(if (isRight) "pref_edge_right" else "pref_edge_left"),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         PreferenceToggleCard(
             title = stringResource(R.string.pref_show_labels_title),
             subtitle = stringResource(R.string.pref_show_labels_desc),

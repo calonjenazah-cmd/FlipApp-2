@@ -8,8 +8,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.text.TextUtils
 import android.util.LruCache
 import android.view.Display
 import androidx.compose.ui.graphics.ImageBitmap
@@ -192,6 +194,51 @@ class InstalledAppsRepository(context: Context) {
 
     fun openNotificationListenerSettings(context: Context): Boolean {
         val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun isAccessibilityServiceEnabled(): Boolean {
+        return runCatching {
+            val expectedComponent =
+                "${appContext.packageName}/com.example.accessibility.FlipLiteAccessibilityService"
+            val shortComponent =
+                "${appContext.packageName}/.accessibility.FlipLiteAccessibilityService"
+            val enabledServices = Settings.Secure.getString(
+                appContext.contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ) ?: return false
+            val splitter = TextUtils.SimpleStringSplitter(':')
+            splitter.setString(enabledServices)
+            while (splitter.hasNext()) {
+                val entry = splitter.next()
+                if (entry.equals(expectedComponent, ignoreCase = true) ||
+                    entry.equals(shortComponent, ignoreCase = true)
+                ) {
+                    return true
+                }
+            }
+            false
+        }.getOrDefault(false)
+    }
+
+    fun openAccessibilitySettings(context: Context): Boolean {
+        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun openAppDetailsSettings(context: Context): Boolean {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", appContext.packageName, null)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return runCatching {

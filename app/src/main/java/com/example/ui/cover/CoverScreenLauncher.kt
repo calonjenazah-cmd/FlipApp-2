@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.OpenInNew
@@ -104,6 +105,7 @@ fun CoverScreenLauncher(
     onToggleFavorite: (AppEntry) -> Unit,
     onHideApp: (AppEntry) -> Unit,
     onSearchQueryChange: (String) -> Unit,
+    onMinimizeToEdge: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val pagerState = rememberPagerState(initialPage = PAGE_FAVORITES, pageCount = { 3 })
@@ -194,14 +196,37 @@ fun CoverScreenLauncher(
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
         )
 
-        CoverPageIndicatorBar(
-            currentPage = pagerState.currentPage,
-            unreadCount = uiState.notifications.size,
-            applyNavBarInsets = applySystemInsets,
-            onSelectPage = { target ->
-                scope.launch { pagerState.animateScrollToPage(target) }
-            },
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CoverPageIndicatorBar(
+                currentPage = pagerState.currentPage,
+                unreadCount = uiState.notifications.size,
+                applyNavBarInsets = applySystemInsets,
+                onSelectPage = { target ->
+                    scope.launch { pagerState.animateScrollToPage(target) }
+                },
+                modifier = Modifier.weight(1f),
+            )
+            if (onMinimizeToEdge != null) {
+                IconButton(
+                    onClick = onMinimizeToEdge,
+                    modifier = Modifier
+                        .padding(end = 4.dp)
+                        .testTag("cover_minimize_overlay_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.cd_minimize_cover_overlay),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
     }
 
     val actionApp = selectedActionApp
